@@ -12,39 +12,62 @@ Empirically calibrated from 846 main figures and 3,859 subpanel slots across 167
 
 > **Golden Conversion**: `inches = mm / 25.4`. Always pass exact `mm` converted to inches at export time so panels assemble in Adobe Illustrator at **100% scale** with zero distortion of font size or stroke width.
 
-### Row Slot Budgets (180 mm Full Width, 2.5–3 mm Gutter)
-- **2 panels / row**: `88 mm` each (or asymmetric `55 + 122 mm`, `70 + 107 mm`)
-- **3 panels / row**: `58 mm` each (most common CNS row layout!)
-- **4 panels / row**: `43 mm` each (standard for boxplots, bars, compact KM, volcano, scatters)
-- **5 panels / row**: `34 mm` each (ultra-compact 2-group boxplots/bars)
-- *(For Cell 174 mm, subtract ~1.5 mm per column: 85 / 56 / 41.5 / 32.5 mm.)*
+### Dual-Mode Width & Compact Plate Geometry Laws (v2.8 — Empirically Calibrated!)
+
+A major reason multi-panel plates look airy or empty — even with 8–10 panels — is **conflating standalone subpanel widths with full-page plate widths** and **stacking double vertical padding between rows**. Strictly separate the two modes:
+
+1. **Mode A — Standalone Single-Panel Export (`mode = "standalone"`)**:
+   - Used when exporting one chart alone (for single-column submission, slides, visual inspection, or manual Illustrator placement).
+   - Uses comfortable self-contained widths (**`52–89 mm`** for standard statistical charts; **`85–120 mm`** for matrices/forests/UMAP+legend) and `2.0 mm` outer margins.
+2. **Mode B — Multi-Panel Plate Assembly (`mode = "plate"`, Full-Page `180 / 174 / 184 mm`)**:
+   - **Strict Horizontal Row-Fill Exact Budget**: Allocate **100% of usable row width** (`W_usable = W_page − 2 × margin_x`, i.e., `177.0 mm` for *Nature* `180 mm`, `171.0 mm` for *Cell* `174 mm`, `181.0 mm` for *Science* `184 mm`) across that row's panels + tight column gutter **`col_gap_mm = 2.0–3.0 mm` (default `2.5 mm`)**:
+     $$\sum_{i=1}^{k} w_i + (k - 1)\cdot \text{col\_gap\_mm} = W_{\text{usable}}$$
+   - **Content-Proportional Asymmetric Row Weights (NEVER Equal Halves for Narrow/Square Plots!)**:
+     - Do **NOT** drop a `45 × 45 mm` square heatmap or a 2-group boxplot into a `90 mm` half-page slot (creates `20–30 mm` of dead horizontal side air!).
+     - Size `aspect="equal"` heatmaps/UMAPs/spatial plots to **`slot_w ≈ row_h + left_labels + cbar`** (`48–68 mm`) and give the remaining horizontal width in that row to wider companions (e.g., `62 + 112.5 mm`, or `54 + 62 + 56 mm`), computed automatically via `compute_plate_row_widths()` (Python) / `compute_plate_row_widths_r()` (R)!
+   - **Compact Vertical Inter-Row Spacing (`2.2–3.8 mm` ink-to-ink — Real *Nature* Median `2.5–3.1 mm`!)**:
+     - **Target ink-to-ink gap between consecutive rows**: **`2.5–3.2 mm`** for Main Figures (`2.2–3.8 mm` window; warn **`≥ 5.5 mm`**!), **`3.0–4.5 mm`** for Supp/ED (warn **`≥ 7.5 mm`**!).
+     - **Kill Double-Padding Stacking**:
+       - *PDF Assembly (`assemble_cns_plate()`)*: ALWAYS tightly crop each standalone subpanel PDF to its **exact ink bounding box** (`crop_pad_mm = 0.4 mm`, 100% lossless vector clip) BEFORE placing rows at `row_gap_mm = 2.8 mm`!
+       - *Direct Multi-Panel Canvas*: In Python use `create_compact_plate_grid(..., row_gap_mm=2.8, col_gap_mm=2.5)` (exact mm axis rects — zero hidden matplotlib `12%` margins or `hspace=0.38` canyons!); in R use `theme_cns(mode = "plate")` (`plot.margin = margin(0.7, 1.0, 0.7, 1.0, "mm")`) + `compose_cns_plate_r()`.
+       - *Inline Flush Panel Letters*: Anchor bold `a, b, c` letters flush with the top edge of each row (`dy = 0.0–1.0 mm`, horizontally aligned with panel titles) instead of burning a separate `4 mm` empty header strip above every row!
+       - *Row-Height Grouping*: Pair tall rotated-x-label (`+45°/+90°`) panels on the same row and short-x-label panels together so one tall panel never creates an empty white strip beneath its neighbors.
+
+### Row Slot Budgets (`180 mm` *Nature* Full Width, `1.5 mm` Outer Margin, `2.5 mm` Gutter → `177 mm` Usable)
+- **1 panel / row (Full-Width Hero / Strip)**: **`177 mm`**
+- **2 panels / row (Asymmetric Preferred!)**: `87.2 + 87.2 mm` (50/50), **`116 + 58.5 mm`** (2:1), **`106 + 68.5 mm`** (60/40), **`122 + 52.5 mm`** (square heatmap + wide matrix!)
+- **3 panels / row (Most Common CNS Row!)**: `57.3 + 57.3 + 57.3 mm` (equal) or **`74 + 52 + 46 mm`** (weighted: forest/bar + scatter + boxplot!)
+- **4 panels / row (Compact Statistical Row!)**: `42.4 × 4 mm` (equal) or **`54 + 42 + 40 + 33.5 mm`** (weighted!)
+- **5 panels / row (Ultra-Compact Small Multiples)**: **`33.4 × 5 mm`** (2-group boxplots/bars/mini-UMAPs)
+- *(For Cell `174 mm` [`171 mm` usable], subtract ~1.5 mm per column: `84.2 / 55.3 / 40.9 / 32.2 mm`.)*
 
 ---
 
-## 2. Empirical Subpanel Dimensions & Aspect Ratios (`W / H`)
+## 2. Dual-Mode Subpanel Dimensions & Aspect Ratios (`Standalone` vs `Multi-Panel Plate`)
 
-Use this lookup table to set exact `(width_mm, height_mm)` when generating a single standalone panel for Illustrator assembly:
+Use **Column 2 (`Standalone`)** when plotting an individual subpanel on its own canvas, and **Column 3 (`Multi-Panel Plate`)** when sizing panels to pack tightly inside a `180 / 174 / 184 mm` full-page figure (`n = 3,859` CNS subpanel slots):
 
-| Chart Type | Recommended Single-Panel `W × H` (mm) | Plot-Box Aspect (`W:H`) | Empirical CNS Median (IQR) | Sizing Formula / Notes |
-| :--- | :---: | :---: | :---: | :--- |
-| **Boxplot / Bar (2 groups)** | **`30 × 40`** to **`36 × 44`** | `0.65–0.85 : 1` (tall) | W 37–45, H 41–57 | `W ≈ 14 + 7 × n_groups` mm; fits 4–5/row! |
-| **Boxplot / Violin / Bar (3–5 groups)** | **`42 × 42`** to **`54 × 45`** | `0.9–1.15 : 1` | W 37–45, H 41–57 | Rotate x-labels 45° or wrap to 2 lines |
-| **Stacked Bar (composition, 3–8 bars)** | **`42 × 46`** to **`58 × 46`** | `0.85–1.25 : 1` | W 45, H 57 | Horizontal 100% bar: `120–175 × 24–32 mm` |
-| **Volcano / MA Plot** | **`46 × 44`** to **`58 × 50`** | `1.0–1.15 : 1` | W 54 (43–67), H 43 | Square plot box + compact top legend; 3–4/row |
-| **Kaplan-Meier Survival (curve only)** | **`50 × 40`** to **`58 × 42`** | `1.25–1.4 : 1` | W 56 (45–85), H 39 | Legend inside upper-right; `P` lower-left |
-| **Kaplan-Meier + Risk Table** | **`44 × 52`** to **`56 × 54`** | `0.85–1.05 : 1` | W 44–56, H 50–55 | Fits **4/row** across 180 mm (42 mm each!) |
-| **Line / Tumor Growth / Time Course** | **`54 × 40`** to **`65 × 44`** | `1.35–1.5 : 1` | W 53 (50–72), H 42 | Direct endpoint labels or shared top legend |
-| **Scatter / Correlation / ROC** | **`45 × 44`** to **`56 × 52`** | `1.0 : 1` (strict square) | W 71 (46–100), H 43 | Tuck `r`, `P`, `n` inside empty top-left/bottom-right |
-| **UMAP / t-SNE (direct-labeled, mini L-axis)** | **`46 × 46`** to **`58 × 54`** | `1.0 : 1` (point cloud) | W 63 (52–86), H 46 | **3/row** easily! Small multiples: `24 × 24 mm` each |
-| **UMAP / t-SNE (with bottom horizontal legend)** | **`56 × 56`** to **`60 × 62`** | `1.0 : 1` + 10 mm legend | W 56–60, H 58 | Put 2–3 cols of legend underneath, never on right |
-| **GSEA / Pathway Enrichment** | **`48 × 40`** to **`72 × 46`** | `1.2–1.6 : 1` | W 42 (39–55), H 37 | Horizontal bar width depends on pathway label length (keep names ≤35 chars!) |
-| **Marker DotPlot (`G` genes × `C` clusters)** | **Matrix-driven** (typ. `85–140 × 42–60`) | `1.5–2.8 : 1` | W 74 (63–105), H 39 | `W ≈ 24 + 2.8 × G` mm; `H ≈ 18 + 2.6 × C` mm |
-| **Heatmap (`M` cols × `N` rows)** | **Matrix-driven** (typ. `65–180 × 45–80`) | `1.2–3.5 : 1` (or `0.7:1` tall) | W 81 (54–105), H 49 | Tall 15–25 gene heatmap: `38–48 × 55 mm`; 60–80 gene panel: `175 × 50 mm` |
-| **Forest Plot (Cox HR)** | **`85 × 65`** to **`110 × 95`** | `0.9–1.3 : 1` | W 88, H 70 | `H ≈ 16 + 3.8 × n_rows` mm; alternating zebra shading |
-| **Hero Real-Image Strip (`hero_pathology_strip` / `hero_mif_codex_panel` / `hero_radiology_mri_ct`)** | **`174–180 × 65–92`** | `2.0–2.8 : 1` (**Full-Width Hero Band!**) | **35–48% of plate height!** | Multi-condition H&E/IHC/mIF overview + magnified ROI + channels, or Pre/Post clinical MRI/CT showcase |
-| **2/3-Width Real Visual Hero (`pathology_he_ihc` / `mif_hero` / `radiology_mri_ct` / `gross_tumor_ivis`)** | **`115–122 × 58–82`** | `1.5–2.0 : 1` (**2/3 Row Hero!**) | Paired w/ 1/3 quant column | High-impact representative H&E/IHC/mIF/MRI/excised tumors with ruler; never shrink `< 80 mm` wide! |
-| **1/2-Width Single-FOV Histology / Organoid / Blot (`histology` / `ihc` / `organoid_microscopy` / `western_blot`)** | **`86–90 × 52–62`** | `1.3–1.7 : 1` | **1/2 Row** | Minimum crisp readable scale bar & cellular detail (`600 dpi` raster + vector scale bar/kDa) |
-| **Compact Module Schematic (`mouse_timeline_schematic` / `cell_assay_schematic` / `spatial_workflow_schematic`)** | **`88 × 28`** (`176 × 24`) / **`64 × 34`** / **`76 × 38`** | `2.0–7.0 : 1` (compact strip) | Top strip (`15–20%` H) | *In vivo* dosing/MRI timeline (`Day 0→14→21`), *in vitro* assay setup, or spatial distance-ring concept (`52–59%` of CNS papers have `≥2` schematics!) |
+| Chart Type | **Standalone Panel `W × H` (mm)** *(Self-Contained)* | **Multi-Panel Plate `W × H` (mm)** *(Tight Row-Fill)* | Plot-Box Aspect (`W:H`) | Empirical CNS Plate Median (IQR) | Sizing Formula / Tight-Plate Notes |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Boxplot / Bar (2 groups)** | `45 × 46` to `56 × 50` | **`28 × 38`** to **`38 × 42`** | `0.65–0.85 : 1` (tall) | W 37 (34–44), H 41 | Plate: `W ≈ 14 + 7 × n_groups`; **4–5/row**, NEVER 60–88 mm wide! |
+| **Boxplot / Violin / Bar (3–5 groups)** | `56 × 48` to `68 × 52` | **`38 × 40`** to **`52 × 44`** | `0.9–1.15 : 1` | W 45 (42–57), H 43 | `+45°` x-tilt or 2-line wrap; **3–4/row** |
+| **Stacked Bar (composition, 3–8 bars)** | `58 × 50` to `72 × 52` | **`40 × 44`** to **`56 × 45`** | `0.85–1.25 : 1` | W 45, H 57 | Horizontal 100% bar: `115–177 × 24–30 mm` |
+| **Volcano / MA Plot** | `60 × 54` to `72 × 58` | **`44 × 42`** to **`56 × 48`** | `1.0–1.15 : 1` | W 54 (43–67), H 43 | Square plot box + compact top counts; **3–4/row** |
+| **Kaplan-Meier Survival (curve only)** | `64 × 48` to `78 × 52` | **`46 × 38`** to **`56 × 42`** | `1.25–1.4 : 1` | W 56 (45–85), H 39 | Legend inside upper-right; `HR/p` lower-left |
+| **Kaplan-Meier + Risk Table** | `62 × 60` to `76 × 64` | **`42 × 48`** to **`56 × 52`** | `0.85–1.05 : 1` | W 44–56, H 50–55 | Fits **3–4/row** across 180 mm (`42–56 mm` each!) |
+| **Line / Tumor Growth / Time Course** | `66 × 48` to `82 × 52` | **`48 × 38`** to **`60 × 42`** | `1.35–1.5 : 1` | W 53 (50–72), H 42 | Direct endpoint labels or shared top legend |
+| **Scatter / Correlation / ROC** | `58 × 56` to `70 × 64` | **`40 × 40`** to **`52 × 46`** | `1.0 : 1` (strict square) | W 54–71, H 43 | Tuck `ρ`, `p`, `n` inside empty corner; **3–4/row** |
+| **UMAP / t-SNE (direct-labeled, mini L-axis)** | `64 × 62` to `82 × 76` | **`44 × 44`** to **`58 × 52`** | `1.0 : 1` (point cloud) | W 63 (52–86), H 46 | **3/row** easily! Small multiples: `24 × 24 mm` each |
+| **UMAP / t-SNE (with bottom horizontal legend)** | `76 × 74` to `89 × 84` | **`54 × 54`** to **`64 × 60`** | `1.0 : 1` + 10 mm legend | W 56–64, H 58 | 2–3 legend cols underneath, never on right |
+| **GSEA / Pathway Enrichment (Diverging / Lollipop)** | `68 × 48` to `88 × 54` | **`46 × 38`** to **`68 × 45`** | `1.2–1.6 : 1` | W 42 (39–55), H 37 | Opposite-embedded bars fit cleanly in `52–66 mm`! |
+| **Marker DotPlot (`G` genes × `C` clusters)** | `95 × 52` to `140 × 65` | **Matrix-driven (`76–118 × 40–56`)** | `1.5–2.8 : 1` | W 74 (63–105), H 39 | Pair a `108 mm` DotPlot with a `66 mm` panel on 1 row! |
+| **Square Correlation / Proximity Heatmap (`10×10`–`15×15`)** | `72 × 68` to `88 × 80` | **`52 × 48`** to **`68 × 56`** | `1.0–1.15 : 1` + cbar | W 58–68, H 48–56 | **NEVER drop into a 90 mm half-row!** Match `W ≈ H + labels + cbar` |
+| **Wide Multi-Block Heatmap (`M` cols × `N` rows)** | `95 × 56` to `177 × 76` | **`82–177 × 42–68`** | `1.4–3.5 : 1` | W 81 (54–105), H 49 | Tall 15–25 gene heatmap: `38–48 × 52 mm`; full panel: `177 × 48 mm` |
+| **Forest Plot (Cox HR + HR/p Table)** | `92 × 65` to `115 × 90` | **`62 × 46`** to **`88 × 62`** | `1.1–1.4 : 1` | W 68–88, H 50–70 | Compact table cols fit **`62–76 mm`** in a 3-panel row! |
+| **Hero Real-Image Strip (`hero_pathology_strip` / `hero_mif_codex_panel` / `hero_radiology_mri_ct`)** | `120–177 × 65–88` | **`174–177 × 62–86`** | `2.0–2.8 : 1` (**Full-Width Hero Band!**) | **35–45% of plate height** | Multi-condition H&E/IHC/mIF overview + magnified ROI + channels, or Pre/Post clinical MRI/CT showcase |
+| **2/3-Width Real Visual Hero (`pathology_he_ihc` / `mif_hero` / `radiology_mri_ct` / `gross_tumor_ivis`)** | `100–120 × 62–82` | **`114–120 × 56–78`** | `1.5–2.0 : 1` (**2/3 Row Hero!**) | Paired w/ `54–60 mm` quant col | High-impact representative H&E/IHC/mIF/MRI/excised tumors; never shrink `< 80 mm` wide! |
+| **1/2-Width Single-FOV Histology / Organoid / Blot** | `85–95 × 54–64` | **`85–88 × 48–60`** | `1.3–1.7 : 1` | **1/2 Row** | Minimum crisp readable scale bar & cellular detail (`600 dpi` raster + vector scale bar/kDa) |
+| **Compact Module Schematic (`mouse_timeline_schematic` / `cell_assay_schematic` / `spatial_workflow_schematic`)** | `89 × 34` to `120 × 38` | **`86 × 26`** (`177 × 22`) / **`62 × 32`** / **`74 × 36`** | `2.0–7.5 : 1` (compact strip) | Top strip (`12–18%` H) | *In vivo* dosing timeline, *in vitro* assay setup, or spatial distance-zone schematic |
 
 ---
 
@@ -124,7 +147,9 @@ Crowded plates look unreadable, **but overly sparse plates (`> 76%` pure white o
 | **Pure-White Pixel Ratio (`RGB > 246`)** | **`52–72%`** | **`≤ 75%`** | **`≤ 86%` (clean & airy OK!)** | **`> 76%`** (Main) / **`> 88%`** (ED/Supp) |
 | **Page Height Utilization (`H / H_max`)** | **`82–98%`** (`180–218 mm`) | **`82–98%`** | **`55–95%` (relaxed)** | **`< 72%`** (Main) / **`< 50%`** (ED/Supp) |
 | **Panels per Extended Data / Supp Plate** | `8–10` (Main) | `8–10` (Main) | **`4–8` panels (clean)** | **`≤ 4` panels** + **`< 50%`** height (only if twin plates share one theme) |
-| **Internal Horizontal White Void** | **`< 8 mm`** | **`< 8 mm`** | **`< 12 mm`** | **`≥ 10 mm`** (Main) / **`≥ 14 mm`** (ED/Supp) |
+| **Ink-to-Ink Vertical Row Gap** | **`2.2–3.8 mm`** *(Nature med `2.5–3.1`)* | **`2.2–3.8 mm`** | **`3.0–4.5 mm`** (clean) | **`≥ 5.5 mm`** (Main) / **`≥ 7.5 mm`** (ED/Supp) |
+| **Intra-Row Horizontal Dead Space / Gutter** | **`2.0–3.5 mm`** gutter | **`2.0–3.5 mm`** gutter | **`2.5–5.0 mm`** gutter | **`≥ 12–14 mm`** dead horizontal gutter or side void |
+| **Outer Page Margins (`T / B / L / R`)** | **`1.5–2.5 mm`** | **`1.5–2.5 mm`** | **`2.0–4.0 mm`** | **`> 5.5 mm`** (Main) / **`> 8.0 mm`** (ED/Supp) |
 | **Visual / High-Density Anchor** | **≥ 1 real image Hero** | **≥ 1 rich matrix/OncoPrint/KM+Risk** | **NOT required (keep QC/scatter clean!)** | Main Fig only: `0` real visuals AND `0` complex matrices |
 
 ### Five Quick Fixes When a Main Plate Looks Too Empty (Without Fake Padding on Supp Figs!)

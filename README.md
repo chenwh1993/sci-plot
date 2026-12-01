@@ -62,7 +62,7 @@ Auto-activated on import/source (`Blue` & `Red` present in 100% of audited Tier-
 
 ## Key Features
 
-- **1:1 Print Scale in Millimeters**: Sized directly to *Nature* (`89 / 120 / 180 mm`), *Cell* (`85 / 114 / 174 mm`), and *Science* (`57 / 121 / 184 mm`) grids with empirically measured subpanel aspect ratios so 3–5 crisp panels fit cleanly in one row.
+- **1:1 Print Scale, Dual-Mode Widths & Compact Plate Assembly (v2.8)**: Sized directly to *Nature* (`89 / 120 / 180 mm`), *Cell* (`85 / 114 / 174 mm`), and *Science* (`57 / 121 / 184 mm`) grids with **decoupled `standalone` vs `plate` horizontal width budgets** (`compute_plate_row_widths()` / `compute_plate_row_widths_r()`) and **tight *Nature*-calibrated vertical row spacing (`2.2–3.8 mm` ink-to-ink)** via exact-mm `create_compact_plate_grid()`, lossless ink-cropped vector PDF composer `assemble_cns_plate()`, R `theme_cns(mode="plate")` + `compose_cns_plate_r()`, and automated row-gap/horizontal-void QA in `--audit-plate`.
 - **Locked Default `cns_compact` Typography**: Editable TrueType **Arial** — Panel letters `8 pt bold` (Cell `9 pt`), axis/panel titles `7 pt`, ticks/legends/stats `6 pt`, dense heatmap/dotplot genes `5–5.5 pt`, axis strokes `0.40 pt`, ticks `2.0 pt`. Also includes `cell_standard` and `arial_8pt` presets.
 - **Statistical Symbols, Italic Greek & Rigorous Tests**:
   - Built-in formatters (`fmt_p`, `fmt_q`, `fmt_corr`, `fmt_n`, `fmt_greek`, `fmt_log2fc`, `fmt_neglog10p`) enforcing lowercase italic *p*, *q*, *r*, *n*, *ρ*, *α*, *β*, *γ*, *μ* with exact spacing (`p = 0.004`, `ρ = 0.68, p = 0.002`).

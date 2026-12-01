@@ -546,14 +546,115 @@ def apply_cns_style(preset: str = "cns_compact") -> Dict[str, float]:
     return p
 
 
+# Dual-Mode Physical Panel Width & Height Specifications (mm)
+# Decouples comfortable standalone single-panel dimensions from tight multi-panel plate slots.
+PANEL_WIDTH_SPECS: Dict[str, Dict[str, Tuple[float, float]]] = {
+    "boxplot_2g":      {"standalone": (50.0, 48.0), "plate": (34.0, 40.0)},
+    "boxplot_multi":   {"standalone": (62.0, 50.0), "plate": (45.0, 42.0)},
+    "stacked_bar":     {"standalone": (64.0, 50.0), "plate": (48.0, 44.0)},
+    "volcano":         {"standalone": (66.0, 56.0), "plate": (50.0, 45.0)},
+    "km_curve":        {"standalone": (70.0, 50.0), "plate": (50.0, 40.0)},
+    "km_risk":         {"standalone": (68.0, 62.0), "plate": (48.0, 50.0)},
+    "line_growth":     {"standalone": (74.0, 50.0), "plate": (54.0, 40.0)},
+    "scatter_roc":     {"standalone": (64.0, 60.0), "plate": (46.0, 44.0)},
+    "umap_direct":     {"standalone": (72.0, 68.0), "plate": (52.0, 48.0)},
+    "umap_legend":     {"standalone": (82.0, 78.0), "plate": (58.0, 56.0)},
+    "gsea_lollipop":   {"standalone": (78.0, 50.0), "plate": (58.0, 42.0)},
+    "dotplot":         {"standalone": (110.0, 56.0), "plate": (96.0, 48.0)},
+    "heatmap_square":  {"standalone": (78.0, 72.0), "plate": (58.0, 52.0)},
+    "heatmap_wide":    {"standalone": (125.0, 62.0), "plate": (110.0, 52.0)},
+    "forest":          {"standalone": (100.0, 72.0), "plate": (70.0, 52.0)},
+    "hero_strip":      {"standalone": (160.0, 74.0), "plate": (177.0, 72.0)},
+    "hero_two_thirds": {"standalone": (115.0, 70.0), "plate": (116.0, 66.0)},
+    "schematic_strip": {"standalone": (100.0, 34.0), "plate": (86.0, 26.0)},
+}
+
+JOURNAL_FULL_WIDTH_MM: Dict[str, float] = {
+    "nature": 180.0,
+    "nature_sister": 180.0,
+    "nat_cell_biol": 180.0,
+    "nat_med": 180.0,
+    "cell": 174.0,
+    "cancer_cell": 174.0,
+    "science": 184.0,
+}
+
+
+def recommend_panel_size(
+    chart_type: str,
+    mode: str = "plate",
+    journal: str = "nature",
+) -> Tuple[float, float]:
+    """
+    Return empirically calibrated (width_mm, height_mm) for a chart type,
+    strictly separating 'standalone' single-panel exports from tight 'plate' assembly slots.
+    """
+    m = "standalone" if mode == "standalone" else "plate"
+    spec = PANEL_WIDTH_SPECS.get(chart_type, {"standalone": (66.0, 54.0), "plate": (52.0, 44.0)})
+    w_mm, h_mm = spec[m]
+    if m == "plate":
+        scale_w = JOURNAL_FULL_WIDTH_MM.get(journal, 180.0) / 180.0
+        w_mm = round(w_mm * scale_w, 1)
+    return (float(w_mm), float(h_mm))
+
+
+def compute_plate_row_widths(
+    items: Sequence,
+    journal: str = "nature",
+    col_gap_mm: float = 2.5,
+    margin_x_mm: float = 1.5,
+) -> List[float]:
+    """
+    Compute exact millimeter slot widths for one row of a multi-panel plate so that
+    sum(widths) + (k - 1) * col_gap_mm == W_page - 2 * margin_x_mm (zero dead horizontal air).
+
+    Parameters
+    ----------
+    items : sequence of numeric weights (e.g. [1.0, 1.4, 1.0]) OR chart_type keys
+            from PANEL_WIDTH_SPECS (e.g. ['boxplot_2g', 'scatter_roc', 'forest']).
+    """
+    if not items:
+        return []
+    w_page = JOURNAL_FULL_WIDTH_MM.get(journal, 180.0)
+    usable_w = max(20.0, w_page - 2.0 * float(margin_x_mm) - float(col_gap_mm) * (len(items) - 1))
+    weights: List[float] = []
+    for it in items:
+        if isinstance(it, str):
+            weights.append(recommend_panel_size(it, mode="plate", journal=journal)[0])
+        else:
+            weights.append(max(0.05, float(it)))
+    tot = sum(weights)
+    widths = [round(usable_w * (wt / tot), 2) for wt in weights]
+    # Absorb tiny rounding residual into the widest panel so row width is exact
+    diff = round(usable_w - sum(widths), 2)
+    if widths and abs(diff) > 0:
+        idx_max = int(np.argmax(widths))
+        widths[idx_max] = round(widths[idx_max] + diff, 2)
+    return widths
+
+
 def new_cns_figure(
     width_mm: float,
     height_mm: float,
     preset: str = "cns_compact",
+    mode: str = "standalone",
     **kwargs,
 ) -> plt.Figure:
-    """Create a 1:1 physical-scale matplotlib Figure in millimeters (default: cns_compact)."""
+    """
+    Create a 1:1 physical-scale matplotlib Figure in millimeters (default: cns_compact).
+    Pass `mode='plate'` for tight multi-panel plate composition (reduces title/axis/tick padding
+    to prevent double-padding row canyons) vs `mode='standalone'` for self-contained single panels.
+    """
     apply_cns_style(preset)
+    if mode == "plate":
+        mpl.rcParams.update({
+            "axes.titlepad": 2.4,
+            "axes.labelpad": 1.8,
+            "xtick.major.pad": 1.6,
+            "ytick.major.pad": 1.6,
+            "legend.borderaxespad": 0.2,
+            "legend.labelspacing": 0.20,
+        })
     return plt.figure(figsize=(mm_to_in(width_mm), mm_to_in(height_mm)), **kwargs)
 
 
@@ -564,7 +665,7 @@ def add_panel_label(
     journal: str = "nature",
     x: Optional[float] = None,
     y: Optional[float] = None,
-    offset_mm: Tuple[float, float] = (-4.5, 1.8),
+    offset_mm: Tuple[float, float] = (-4.0, 1.0),
 ) -> None:
     """
     Place bold Arial panel letter at top-left of an axes.
@@ -733,41 +834,324 @@ def create_visual_hero_layout(
     n_quant_rows: int = 2,
     quant_cols: int = 3,
     preset: str = "cns_compact",
+    row_gap_mm: float = 3.0,
+    col_gap_mm: float = 2.8,
 ) -> Tuple[plt.Figure, Dict[str, object]]:
     """
-    Create a 1:1 mm full-page Main Figure GridSpec reserving 35-55% hero real estate for real
+    Create a compact 1:1 mm full-page Main Figure GridSpec reserving 35-55% hero real estate for real
     pathology / radiology / mIF / gross-tumor imaging alongside strict 1-panel-1-letter quant slots.
-
-    Parameters
-    ----------
-    journal : 'nature' (180x215 mm), 'cell' (174x210 mm), or 'science' (184x215 mm)
-    layout  : 'top_band' (full-width visual hero row on top + quant rows below) OR
-              'left_two_thirds' (2/3-width visual hero on top-left + 1/3 stacked quant on top-right + bottom quant row)
-    hero_height_frac : fraction of figure height reserved for the Visual Hero Zone (recommended 0.38-0.50)
+    Eliminates matplotlib's loose 12% outer margins and 12-18 mm hspace canyons!
     """
-    dims = {"nature": (180.0, 215.0), "cell": (174.0, 210.0), "science": (184.0, 215.0)}
-    w_mm, h_mm = dims.get(journal, (180.0, 215.0))
-    fig = new_cns_figure(w_mm, h_mm, preset=preset)
+    dims = {"nature": (180.0, 212.0), "cell": (174.0, 208.0), "science": (184.0, 212.0)}
+    w_mm, h_mm = dims.get(journal, (180.0, 212.0))
+    fig = new_cns_figure(w_mm, h_mm, preset=preset, mode="plate")
     hero_frac = float(np.clip(hero_height_frac, 0.32, 0.58))
+    # Compact physical outer margins & inter-panel gaps (eliminates ~20 mm default mpl margins)
+    gs_margins = dict(left=0.055, right=0.988, top=0.974, bottom=0.042)
+    h_outer = max(0.08, min(0.22, (row_gap_mm + 4.5) / max(30.0, h_mm * 0.45)))
+    h_inner = max(0.14, min(0.28, (row_gap_mm + 6.5) / max(25.0, h_mm * (1.0 - hero_frac) / max(1, n_quant_rows))))
+    w_inner = max(0.14, min(0.26, (col_gap_mm + 6.5) / max(25.0, w_mm / max(1, quant_cols))))
 
     if layout == "left_two_thirds":
-        gs_outer = fig.add_gridspec(2, 1, height_ratios=[hero_frac, 1.0 - hero_frac], hspace=0.22)
-        gs_top = gs_outer[0].subgridspec(1, 2, width_ratios=[2.0, 1.0], wspace=0.18)
+        gs_outer = fig.add_gridspec(2, 1, height_ratios=[hero_frac, 1.0 - hero_frac], hspace=h_outer, **gs_margins)
+        gs_top = gs_outer[0].subgridspec(1, 2, width_ratios=[2.0, 1.0], wspace=0.14)
         ax_hero = fig.add_subplot(gs_top[0, 0])
-        gs_tr = gs_top[0, 1].subgridspec(2, 1, hspace=0.35)
+        gs_tr = gs_top[0, 1].subgridspec(2, 1, hspace=0.22)
         right_axes = [fig.add_subplot(gs_tr[0, 0]), fig.add_subplot(gs_tr[1, 0])]
-        gs_bot = gs_outer[1].subgridspec(max(1, n_quant_rows - 1), quant_cols, hspace=0.36, wspace=0.28)
+        gs_bot = gs_outer[1].subgridspec(max(1, n_quant_rows - 1), quant_cols, hspace=h_inner, wspace=w_inner)
         bot_axes = [fig.add_subplot(gs_bot[r, c]) for r in range(max(1, n_quant_rows - 1)) for c in range(quant_cols)]
         ordered = [ax_hero] + right_axes + bot_axes
         return fig, {"hero_ax": ax_hero, "quant_axes": right_axes + bot_axes, "ordered_axes": ordered, "size_mm": (w_mm, h_mm)}
 
     # Default: 'top_band' full-width Visual Hero Band on top + crisp quantitative grid below
-    gs_outer = fig.add_gridspec(2, 1, height_ratios=[hero_frac, 1.0 - hero_frac], hspace=0.22)
+    gs_outer = fig.add_gridspec(2, 1, height_ratios=[hero_frac, 1.0 - hero_frac], hspace=h_outer, **gs_margins)
     ax_hero = fig.add_subplot(gs_outer[0])
-    gs_bot = gs_outer[1].subgridspec(n_quant_rows, quant_cols, hspace=0.38, wspace=0.28)
+    gs_bot = gs_outer[1].subgridspec(n_quant_rows, quant_cols, hspace=h_inner, wspace=w_inner)
     quant_axes = [fig.add_subplot(gs_bot[r, c]) for r in range(n_quant_rows) for c in range(quant_cols)]
     ordered = [ax_hero] + quant_axes
     return fig, {"hero_ax": ax_hero, "quant_axes": quant_axes, "ordered_axes": ordered, "size_mm": (w_mm, h_mm)}
+
+
+def create_compact_plate_grid(
+    row_specs: Sequence[Dict],
+    journal: str = "nature",
+    row_gap_mm: float = 2.4,
+    col_gap_mm: float = 2.5,
+    margin_mm: Tuple[float, float, float, float] = (2.0, 2.0, 2.0, 2.0),
+    default_axis_pad_mm: Tuple[float, float, float, float] = (8.0, 1.2, 3.2, 5.4),
+    preset: str = "cns_compact",
+) -> Tuple[plt.Figure, Dict[str, object]]:
+    """
+    Build a 1:1 mm heterogeneous multi-row publication plate using exact millimeter rectangles,
+    guaranteeing compact vertical row spacing (default 2.8 mm) and 100% proportional horizontal fill.
+
+    Parameters
+    ----------
+    row_specs : list of row dicts, each with:
+        - 'height_mm' : float, physical height of this row (slot top-to-bottom in mm)
+        - 'widths'    : sequence of weights OR PANEL_WIDTH_SPECS chart types (e.g. ['boxplot_2g', 'scatter_roc', 'forest'])
+        - 'pads_mm'   : optional per-panel list of (left, right, top, bottom) inner axis label pads in mm
+                        (pass (0.5, 0.5, 2.5, 0.5) for borderless imaging/spatial panels!)
+    margin_mm : (left, right, top, bottom) outer page margins in mm.
+    default_axis_pad_mm : (left, right, top, bottom) mm reserved inside each panel slot for y-ticks/labels,
+                          right margin, title/panel-letter, and x-ticks/labels.
+    """
+    w_page = JOURNAL_FULL_WIDTH_MM.get(journal, 180.0)
+    ml, mr, mt, mb = [float(x) for x in margin_mm]
+    row_heights = [float(r["height_mm"]) for r in row_specs]
+    h_page = round(mt + mb + sum(row_heights) + float(row_gap_mm) * max(0, len(row_heights) - 1), 2)
+    fig = new_cns_figure(w_page, h_page, preset=preset, mode="plate")
+
+    rows_axes: List[List[plt.Axes]] = []
+    ordered_axes: List[plt.Axes] = []
+    slot_boxes_mm: List[Dict[str, float]] = []
+
+    y_cursor_top = h_page - mt
+    for r_idx, rspec in enumerate(row_specs):
+        rh = row_heights[r_idx]
+        y_slot_bot = y_cursor_top - rh
+        col_widths = compute_plate_row_widths(
+            rspec["widths"], journal=journal, col_gap_mm=col_gap_mm, margin_x_mm=0.5 * (ml + mr)
+        )
+        # Re-normalize strictly to exact (w_page - ml - mr) if ml != mr
+        usable_w = w_page - ml - mr - float(col_gap_mm) * max(0, len(col_widths) - 1)
+        scale_fix = usable_w / max(1e-6, sum(col_widths))
+        col_widths = [w * scale_fix for w in col_widths]
+
+        pads_list = rspec.get("pads_mm")
+        x_cursor = ml
+        r_axes: List[plt.Axes] = []
+        for c_idx, cw in enumerate(col_widths):
+            pad = pads_list[c_idx] if (pads_list and c_idx < len(pads_list)) else default_axis_pad_mm
+            pl, pr, pt, pb = [float(x) for x in pad]
+            ax_x = x_cursor + pl
+            ax_y = y_slot_bot + pb
+            ax_w = max(4.0, cw - pl - pr)
+            ax_h = max(4.0, rh - pt - pb)
+            ax = fig.add_axes([ax_x / w_page, ax_y / h_page, ax_w / w_page, ax_h / h_page])
+            r_axes.append(ax)
+            ordered_axes.append(ax)
+            slot_boxes_mm.append({
+                "row": r_idx, "col": c_idx,
+                "slot_x_mm": round(x_cursor, 2), "slot_y_mm": round(y_slot_bot, 2),
+                "slot_w_mm": round(cw, 2), "slot_h_mm": round(rh, 2),
+            })
+            x_cursor += cw + float(col_gap_mm)
+        rows_axes.append(r_axes)
+        y_cursor_top = y_slot_bot - float(row_gap_mm)
+
+    return fig, {
+        "rows_axes": rows_axes,
+        "ordered_axes": ordered_axes,
+        "slot_boxes_mm": slot_boxes_mm,
+        "size_mm": (w_page, h_page),
+    }
+
+
+def _pdf_ink_bbox_pt(pdf_path: str, crop_pad_mm: float = 0.4, dpi: int = 180, white_thresh: int = 248):
+    """Detect exact non-white ink bounding box of page 0 of a PDF in PDF points + top-left corner occupancy."""
+    import fitz
+
+    doc = fitz.open(str(pdf_path))
+    page = doc[0]
+    rect = page.rect
+    pix = page.get_pixmap(dpi=dpi, alpha=False)
+    arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3)
+    non_white = np.any(arr <= white_thresh, axis=2)
+    ys, xs = np.where(non_white)
+    doc.close()
+    if len(xs) == 0 or len(ys) == 0:
+        return rect, False
+    sx = rect.width / float(pix.width)
+    sy = rect.height / float(pix.height)
+    pad_pt = float(crop_pad_mm) * 72.0 / MM_PER_INCH
+    x0 = max(rect.x0, rect.x0 + float(xs.min()) * sx - pad_pt)
+    y0 = max(rect.y0, rect.y0 + float(ys.min()) * sy - pad_pt)
+    x1 = min(rect.x1, rect.x0 + float(xs.max() + 1) * sx + pad_pt)
+    y1 = min(rect.y1, rect.y0 + float(ys.max() + 1) * sy + pad_pt)
+    # Check if top-left 3.6 x 3.2 mm corner of cropped ink box has dark pixels (e.g., microscopy/image panel)
+    px_per_mm = dpi / MM_PER_INCH
+    cx0, cy0 = int(xs.min()), int(ys.min())
+    cx1 = min(pix.width, cx0 + int(round(3.6 * px_per_mm)))
+    cy1 = min(pix.height, cy0 + int(round(3.2 * px_per_mm)))
+    tl_occupied = bool(non_white[cy0:cy1, cx0:cx1].mean() > 0.04) if (cx1 > cx0 and cy1 > cy0) else False
+    return fitz.Rect(x0, y0, x1, y1), tl_occupied
+
+
+def assemble_cns_plate(
+    rows: Sequence[Sequence],
+    out_prefix: str,
+    journal: str = "nature",
+    row_gap_mm: float = 2.8,
+    col_gap_mm: float = 2.5,
+    margin_mm: Tuple[float, float, float, float] = (1.5, 1.5, 1.8, 1.8),
+    crop_pad_mm: float = 0.4,
+    label_panels: bool = True,
+    start_letter: str = "a",
+    preset: str = "cns_compact",
+    preview_dpi: int = 250,
+    max_upscale: float = 1.16,
+    row_heights_mm: Optional[Sequence[Optional[float]]] = None,
+) -> Dict[str, object]:
+    """
+    Losslessly assemble pre-rendered standalone subpanel PDFs into a compact 1:1 mm full-page
+    CNS plate (180 mm Nature / 174 mm Cell / 184 mm Science) via PyMuPDF vector `show_pdf_page`:
+      1. Auto-crops dead outer canvas whitespace around every subpanel PDF to its exact ink bbox
+         (`crop_pad_mm = 0.4 mm`, preserving 100% live vector fonts, curves & 600-dpi rasters!).
+      2. Eliminates vertical row canyons by placing consecutive rows at exact `row_gap_mm` (default 2.8 mm).
+      3. Eliminates horizontal dead air by scaling each row proportionally to its cropped panel aspect
+         ratios so all panels in a row share one aligned height and fill 100% of usable width with
+         exact `col_gap_mm` (default 2.5 mm) — capping upscale at `max_upscale` to protect typography!
+      4. Stamps crisp bold Arial/Helvetica panel letters flush at the top-left of each panel slot
+         (zero floating 4 mm empty header strips!).
+
+    Parameters
+    ----------
+    rows : list of rows; each item in a row is either a PDF path string OR a dict:
+           {'pdf': path, 'label': 'a' (optional, '' to skip), 'crop_pad_mm': 0.4 (optional)}.
+    """
+    import fitz
+
+    pt_per_mm = 72.0 / MM_PER_INCH
+    w_page_mm = JOURNAL_FULL_WIDTH_MM.get(journal, 180.0)
+    ml, mr, mt, mb = [float(x) for x in margin_mm]
+    usable_w_mm = w_page_mm - ml - mr
+
+    # Step 1: Measure exact cropped ink rects for every panel in every row
+    parsed_rows = []
+    letter_idx = ord(start_letter.lower()) - ord("a")
+    for r_idx, row in enumerate(rows):
+        prow = []
+        for item in row:
+            if isinstance(item, dict):
+                pdf_p = str(item["pdf"])
+                cpad = float(item.get("crop_pad_mm", crop_pad_mm))
+                lbl = item.get("label", None)
+            else:
+                pdf_p = str(item)
+                cpad = float(crop_pad_mm)
+                lbl = None
+            if lbl is None and label_panels:
+                ch = chr(ord("a") + letter_idx)
+                lbl = ch.lower() if journal in ("nature", "nature_sister", "nat_cell_biol", "nat_med") else ch.upper()
+                letter_idx += 1
+            clip_pt, tl_occ = _pdf_ink_bbox_pt(pdf_p, crop_pad_mm=cpad)
+            cw_mm = clip_pt.width / pt_per_mm
+            ch_mm = clip_pt.height / pt_per_mm
+            prow.append({
+                "pdf": pdf_p, "clip_pt": clip_pt,
+                "src_w_mm": cw_mm, "src_h_mm": ch_mm,
+                "aspect": cw_mm / max(1e-3, ch_mm),
+                "label": lbl or "",
+                "tl_occupied": tl_occ,
+            })
+        parsed_rows.append(prow)
+
+    # Step 2: Compute exact aligned row heights & panel placements filling usable_w_mm
+    row_layouts = []
+    total_h_mm = mt + mb + float(row_gap_mm) * max(0, len(parsed_rows) - 1)
+    for r_idx, prow in enumerate(parsed_rows):
+        k = len(prow)
+        # Reserve tiny 3.0 mm left label tab ONLY for panels whose top-left corner contains ink (images/heatmaps)
+        lbl_shifts = [(3.0 if (p["label"] and p["tl_occupied"]) else 0.0) for p in prow]
+        avail_w = max(10.0, usable_w_mm - float(col_gap_mm) * max(0, k - 1) - sum(lbl_shifts))
+        sum_asp = sum(p["aspect"] for p in prow)
+        h_fill = avail_w / max(1e-3, sum_asp)
+
+        # Honor optional explicit row height OR protect typography against extreme upscaling
+        explicit_h = row_heights_mm[r_idx] if (row_heights_mm and r_idx < len(row_heights_mm)) else None
+        if explicit_h is not None:
+            h_row = float(explicit_h)
+        else:
+            # Cap upscale so median panel scale never exceeds max_upscale
+            max_natural_h = min(p["src_h_mm"] * float(max_upscale) for p in prow)
+            h_row = min(h_fill, max_natural_h)
+
+        # Place panels left-to-right; if capped below h_fill, distribute clean equal gaps
+        widths = [h_row * p["aspect"] for p in prow]
+        used_w = sum(widths) + sum(lbl_shifts)
+        eff_gap = float(col_gap_mm)
+        if k > 1 and used_w + eff_gap * (k - 1) < usable_w_mm - 0.5:
+            # Gently cap expanded gap at 6 mm so panels stay visually cohesive (flush left if still short)
+            eff_gap = min(6.0, (usable_w_mm - used_w) / (k - 1))
+        row_layouts.append({
+            "panels": prow, "row_h_mm": h_row, "widths_mm": widths,
+            "lbl_shifts": lbl_shifts, "col_gap_mm": eff_gap,
+            "used_w_mm": round(used_w + eff_gap * max(0, k - 1), 1),
+        })
+        total_h_mm += h_row
+
+    # Step 3: Compose lossless vector PDF via PyMuPDF show_pdf_page
+    os.makedirs(os.path.dirname(os.path.abspath(out_prefix)), exist_ok=True)
+    pdf_out = f"{out_prefix}.pdf"
+    png_out = f"{out_prefix}.png"
+    out_doc = fitz.open()
+    out_page = out_doc.new_page(width=w_page_mm * pt_per_mm, height=total_h_mm * pt_per_mm)
+
+    lbl_pt = TYPOGRAPHY_PRESETS.get(preset, TYPOGRAPHY_PRESETS["cns_compact"])["panel_label"]
+    if journal in ("cell", "cancer_cell") and preset == "cns_compact":
+        lbl_pt = 9.0
+
+    y_mm = mt
+    panel_report = []
+    for r_idx, rl in enumerate(row_layouts):
+        x_mm = ml
+        rh_mm = rl["row_h_mm"]
+        for p, pw_mm, lshift in zip(rl["panels"], rl["widths_mm"], rl["lbl_shifts"]):
+            src_doc = fitz.open(p["pdf"])
+            target_rect = fitz.Rect(
+                (x_mm + lshift) * pt_per_mm,
+                y_mm * pt_per_mm,
+                (x_mm + lshift + pw_mm) * pt_per_mm,
+                (y_mm + rh_mm) * pt_per_mm,
+            )
+            out_page.show_pdf_page(target_rect, src_doc, 0, clip=p["clip_pt"], keep_proportion=True)
+            src_doc.close()
+
+            if p["label"]:
+                # Flush inline bold top-left panel letter (zero extra header strip, zero image collision!)
+                out_page.insert_text(
+                    fitz.Point((x_mm + 0.2) * pt_per_mm, (y_mm + 2.3) * pt_per_mm),
+                    p["label"],
+                    fontname="hebo",
+                    fontsize=lbl_pt,
+                    color=(0, 0, 0),
+                )
+            panel_report.append({
+                "label": p["label"],
+                "pdf": os.path.basename(p["pdf"]),
+                "placed_w_mm": round(pw_mm, 1),
+                "placed_h_mm": round(rh_mm, 1),
+                "scale": round(pw_mm / max(1e-3, p["src_w_mm"]), 3),
+            })
+            x_mm += lshift + pw_mm + rl["col_gap_mm"]
+        y_mm += rh_mm + float(row_gap_mm)
+
+    out_doc.save(pdf_out, deflate=True, garbage=3)
+    out_doc[0].get_pixmap(dpi=preview_dpi).save(png_out)
+    out_doc.close()
+
+    underfill_rows = [
+        {
+            "row": idx + 1,
+            "used_w_mm": rl["used_w_mm"],
+            "usable_w_mm": round(usable_w_mm, 1),
+            "tip": "Render subpanels with compute_plate_row_widths() or add a panel to fill the row cleanly.",
+        }
+        for idx, rl in enumerate(row_layouts)
+        if usable_w_mm - rl["used_w_mm"] > 10.0
+    ]
+
+    return {
+        "pdf": pdf_out,
+        "png": png_out,
+        "width_mm": round(w_page_mm, 1),
+        "height_mm": round(total_h_mm, 1),
+        "row_gap_mm": float(row_gap_mm),
+        "row_heights_mm": [round(rl["row_h_mm"], 1) for rl in row_layouts],
+        "horizontal_underfill_rows": underfill_rows,
+        "panels": panel_report,
+    }
 
 
 # ==============================================================================
@@ -5328,32 +5712,77 @@ def audit_plate_density(
         white_pct = round(100.0 * (1.0 - float(non_white.mean())), 1)
         h_util_pct = round(100.0 * h_mm / max(1.0, h_cap), 1)
 
-        # Detect dead internal horizontal white voids >= 10 mm between first and last inked rows
+        # Detect inter-row vertical white gaps, outer margins & intra-row horizontal dead air (v2.8)
         row_ink = non_white.mean(axis=1)
+        col_ink = non_white.mean(axis=0)
         inked_rows = np.where(row_ink >= 0.005)[0]
+        inked_cols = np.where(col_ink >= 0.005)[0]
+        mm_per_row = h_mm / max(1, arr.shape[0])
+        mm_per_col = w_mm / max(1, arr.shape[1])
+
+        top_m_mm = round(float(inked_rows[0]) * mm_per_row, 1) if len(inked_rows) else 0.0
+        bot_m_mm = round(float(arr.shape[0] - 1 - inked_rows[-1]) * mm_per_row, 1) if len(inked_rows) else 0.0
+        left_m_mm = round(float(inked_cols[0]) * mm_per_col, 1) if len(inked_cols) else 0.0
+        right_m_mm = round(float(arr.shape[1] - 1 - inked_cols[-1]) * mm_per_col, 1) if len(inked_cols) else 0.0
+        max_outer_margin_mm = max(top_m_mm, bot_m_mm, left_m_mm, right_m_mm)
+
+        row_gaps_mm: List[float] = []
+        row_bands: List[Tuple[int, int]] = []
         max_void_mm = 0.0
         if len(inked_rows) >= 2:
             r0, r1 = int(inked_rows[0]), int(inked_rows[-1])
             empty_inner = row_ink[r0:r1 + 1] < 0.004
-            mm_per_row = h_mm / max(1, arr.shape[0])
-            run = 0
-            best_run = 0
-            for flag in empty_inner:
+            in_gap = False
+            g_start = 0
+            band_start = r0
+            for idx_e, flag in enumerate(empty_inner):
                 if flag:
-                    run += 1
-                    if run > best_run:
-                        best_run = run
+                    if not in_gap:
+                        in_gap = True
+                        g_start = idx_e
                 else:
-                    run = 0
-            max_void_mm = round(best_run * mm_per_row, 1)
+                    if in_gap:
+                        g_mm = round((idx_e - g_start) * mm_per_row, 1)
+                        if g_mm >= 1.8:
+                            row_gaps_mm.append(g_mm)
+                            if (r0 + g_start) - band_start >= int(12.0 / max(1e-3, mm_per_row)):
+                                row_bands.append((band_start, r0 + g_start))
+                            band_start = r0 + idx_e
+                        in_gap = False
+            if (r1 + 1) - band_start >= int(12.0 / max(1e-3, mm_per_row)):
+                row_bands.append((band_start, r1 + 1))
+            max_void_mm = max(row_gaps_mm) if row_gaps_mm else 0.0
+        median_row_gap_mm = round(float(np.median(row_gaps_mm)), 1) if row_gaps_mm else 0.0
+
+        # Measure max intra-row horizontal dead gutter or blank edge air inside tall panel rows (>=12 mm tall)
+        max_horiz_gap_mm = 0.0
+        for bs, be in row_bands:
+            sub_col_ink = non_white[bs:be, :].mean(axis=0)
+            c_ink = np.where(sub_col_ink >= 0.006)[0]
+            if len(c_ink) < 10:
+                continue
+            # Check empty left/right dead margins inside this row + empty inner gutters
+            left_dead = float(c_ink[0]) * mm_per_col
+            right_dead = float(arr.shape[1] - 1 - c_ink[-1]) * mm_per_col
+            empty_c = sub_col_ink[c_ink[0]:c_ink[-1] + 1] < 0.004
+            run_c = best_c = 0
+            for f_c in empty_c:
+                if f_c:
+                    run_c += 1
+                    if run_c > best_c:
+                        best_c = run_c
+                else:
+                    run_c = 0
+            inner_gutter = best_c * mm_per_col
+            max_horiz_gap_mm = max(max_horiz_gap_mm, round(max(inner_gutter, left_dead, right_dead), 1))
 
         warnings = []
         w_thresh = 88.0 if is_ed else 76.0
         if white_pct > w_thresh:
             if is_ed:
-                warnings.append(f"VERY SPARSE SUPP/ED ({white_pct}% white > {w_thresh:.0f}%; tighten excessive outer margins, but keep Supp scatter plots clean — NEVER pad with decorative KDE contours)")
+                warnings.append(f"VERY SPARSE SUPP/ED ({white_pct}% white > {w_thresh:.0f}%; tighten row/outer margins, keep Supp scatters clean — NEVER pad with KDE contours)")
             else:
-                warnings.append(f"SPARSE MAIN ({white_pct}% white > {w_thresh:.0f}% target; add visual/matrix anchor or consolidate repetitive bare charts — never pad small-n scatters with decorative KDE contours)")
+                warnings.append(f"SPARSE MAIN ({white_pct}% white > {w_thresh:.0f}% target; tighten row gaps & proportional widths, or add visual/matrix anchor — never pad small-n scatters with KDE contours)")
         if is_ed and h_util_pct < 50.0:
             warnings.append(f"VERY SHORT ED/SUPP ({h_mm}mm = {h_util_pct}% of {h_cap:.0f}mm; only merge if another tiny Supp plate covers the same theme — otherwise clean simplicity is fine)")
             half_empty_eds.append(fp.name)
@@ -5361,9 +5790,15 @@ def audit_plate_density(
             warnings.append(f"UNDERFILLED MAIN ({h_mm}mm = {h_util_pct}% of {h_cap:.0f}mm)")
         if h_mm > h_cap + 4.0:
             warnings.append(f"HEIGHT OVERFLOW ({h_mm}mm > {h_cap:.0f}mm {journal} cap)")
-        void_thresh = 14.0 if is_ed else 10.0
-        if max_void_mm >= void_thresh:
-            warnings.append(f"INTERNAL WHITE VOID ({max_void_mm}mm empty band >= {void_thresh:.0f}mm; tighten header/legend/image spacing)")
+        void_thresh = 7.5 if is_ed else 5.5
+        if max_void_mm >= void_thresh or ((not is_ed) and len(row_gaps_mm) >= 2 and median_row_gap_mm > 4.5):
+            warnings.append(f"LOOSE VERTICAL ROW SPACING (max={max_void_mm}mm, med={median_row_gap_mm}mm, gaps={row_gaps_mm[:6]} vs target 2.2-3.8mm; crop subpanel margins via assemble_cns_plate / mode='plate')")
+        hgap_thresh = 18.0 if is_ed else 14.0
+        if max_horiz_gap_mm >= hgap_thresh:
+            warnings.append(f"LOOSE HORIZONTAL ROW FILL (max intra-row empty gutter/edge={max_horiz_gap_mm}mm >= {hgap_thresh:.0f}mm; allocate content-proportional plate widths via compute_plate_row_widths())")
+        margin_thresh = 8.0 if is_ed else 5.5
+        if max_outer_margin_mm > margin_thresh:
+            warnings.append(f"EXCESSIVE OUTER MARGIN (T/B/L/R={top_m_mm}/{bot_m_mm}/{left_m_mm}/{right_m_mm}mm > {margin_thresh:.1f}mm; target 1.5-2.5mm)")
         if text_leaks:
             warnings.append(f"IN-FIGURE AI/JARGON TEXT ({len(text_leaks)}): {text_leaks[:8]}")
         if spell_leaks:
@@ -5384,6 +5819,10 @@ def audit_plate_density(
             "height_util_pct": h_util_pct,
             "white_pct": white_pct,
             "max_internal_void_mm": max_void_mm,
+            "median_row_gap_mm": median_row_gap_mm,
+            "row_gaps_mm": row_gaps_mm,
+            "max_horiz_gap_mm": max_horiz_gap_mm,
+            "margins_mm": {"top": top_m_mm, "bottom": bot_m_mm, "left": left_m_mm, "right": right_m_mm},
             "raster_layers": n_rasters,
             "text_leaks": text_leaks,
             "clipped_abbreviations": clipped_leaks,
@@ -5444,7 +5883,7 @@ if __name__ == "__main__":
         rep = audit_plate_density(args.audit_plate, journal=args.journal, assets_dir=args.assets_dir)
         print(f"=== sci-plot Visual-Density & Anti-Sparse Plate Audit | Journal: {rep['journal']} ({rep['canvas_cap_mm'][0]:.0f}x{rep['canvas_cap_mm'][1]:.0f} mm) ===")
         for r in rep["plates"]:
-            print(f"  [{r['status']:4s}] {r['file']:30s} | {r['tier']:7s} | {r['width_mm']:5.1f}x{r['height_mm']:5.1f}mm ({r['height_util_pct']:5.1f}%H) | white={r['white_pct']:5.1f}% | void={r['max_internal_void_mm']:4.1f}mm")
+            print(f"  [{r['status']:4s}] {r['file']:30s} | {r['tier']:7s} | {r['width_mm']:5.1f}x{r['height_mm']:5.1f}mm ({r['height_util_pct']:5.1f}%H) | white={r['white_pct']:5.1f}% | rowGap={r['max_internal_void_mm']:4.1f}mm (med {r['median_row_gap_mm']:3.1f}) | hGap={r['max_horiz_gap_mm']:4.1f}mm")
             for w in r["warnings"]:
                 print(f"         -> {w}")
         for note in rep["global_recommendations"]:

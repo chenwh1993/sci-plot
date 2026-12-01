@@ -206,10 +206,14 @@ auto_stat_test <- function(df, value_col, group_col, paired = FALSE, parametric 
 }
 
 #' Compact CNS ggplot2 theme (Arial, 1:1 physical print scale; default = "cns_compact")
+#' @param mode "standalone" (2.0 mm outer margins for single panels) OR "plate" (tight 0.7/1.0 mm
+#'             margins preventing double-margin vertical row canyons inside patchwork plates!)
 theme_cns <- function(preset = c("cns_compact", "cell_standard", "arial_8pt"),
                       base_family = "Arial",
-                      legend_pos = "bottom") {
+                      legend_pos = "bottom",
+                      mode = c("standalone", "plate")) {
   preset <- match.arg(preset)
+  mode   <- match.arg(mode)
   cfg <- switch(
     preset,
     cns_compact   = list(title = 7.0, axis = 7.0, tick = 6.0, leg_t = 6.5, leg = 6.0, lw = 0.40, tlen = 2.0),
@@ -217,22 +221,27 @@ theme_cns <- function(preset = c("cns_compact", "cell_standard", "arial_8pt"),
     arial_8pt     = list(title = 8.0, axis = 8.0, tick = 7.5, leg_t = 8.0, leg = 7.5, lw = 0.50, tlen = 2.5)
   )
   lwd <- pt_to_lwd(cfg$lw)
+  is_plate <- identical(mode, "plate")
+  pmar <- if (is_plate) margin(0.7, 1.0, 0.7, 1.0, unit = "mm") else margin(2.0, 2.0, 2.0, 2.0, unit = "mm")
+  t_pad <- if (is_plate) 1.2 else 2.0
+  a_pad <- if (is_plate) 1.8 else 2.5
+  l_sp  <- if (is_plate) unit(1.0, "mm") else unit(1.5, "mm")
 
   theme_classic(base_size = cfg$tick, base_family = base_family) %+replace%
     theme(
       text                  = element_text(family = base_family, colour = "#1A1A1A"),
       plot.title            = element_text(size = cfg$title, face = "plain", hjust = 0.5,
-                                           margin = margin(b = 2, unit = "pt")),
+                                           margin = margin(b = t_pad, unit = "pt")),
       axis.title            = element_text(size = cfg$axis, colour = "#1A1A1A"),
-      axis.title.x          = element_text(margin = margin(t = 2.5, unit = "pt")),
-      axis.title.y          = element_text(margin = margin(r = 2.5, unit = "pt")),
+      axis.title.x          = element_text(margin = margin(t = a_pad, unit = "pt")),
+      axis.title.y          = element_text(margin = margin(r = a_pad, unit = "pt")),
       axis.text             = element_text(size = cfg$tick, colour = "#1A1A1A"),
       axis.line             = element_line(linewidth = lwd, colour = "#1A1A1A", lineend = "square"),
       axis.ticks            = element_line(linewidth = lwd, colour = "#1A1A1A"),
       axis.ticks.length     = unit(cfg$tlen, "pt"),
       panel.background      = element_rect(fill = "white", colour = NA),
       plot.background       = element_rect(fill = "white", colour = NA),
-      plot.margin           = margin(2, 2, 2, 2, unit = "mm"),
+      plot.margin           = pmar,
       legend.position       = legend_pos,
       legend.background     = element_blank(),
       legend.box.background = element_blank(),
@@ -241,7 +250,7 @@ theme_cns <- function(preset = c("cns_compact", "cell_standard", "arial_8pt"),
       legend.title          = element_text(size = cfg$leg_t, face = "plain"),
       legend.text           = element_text(size = cfg$leg),
       legend.margin         = margin(0, 0, 0, 0, unit = "mm"),
-      legend.box.spacing    = unit(1.5, "mm"),
+      legend.box.spacing    = l_sp,
       strip.background      = element_blank(),
       strip.text            = element_text(size = cfg$tick, face = "plain", margin = margin(b = 1.5, unit = "pt"))
     )
@@ -1108,12 +1117,64 @@ load_manuscript_palette <- function(json_path) {
 }
 
 # ---------------------------------------------------------------------------
-# Strict 1-Panel = 1-Unique-Letter Tagging & Visual Hero Layout Helpers (R)
+# Dual-Mode Panel Width Calculator, Compact Plate Composer & Visual Hero (R)
 # ---------------------------------------------------------------------------
 
+PANEL_WIDTH_SPECS_R <- list(
+  boxplot_2g      = list(standalone = c(50, 48), plate = c(34, 40)),
+  boxplot_multi   = list(standalone = c(62, 50), plate = c(45, 42)),
+  stacked_bar     = list(standalone = c(64, 50), plate = c(48, 44)),
+  volcano         = list(standalone = c(66, 56), plate = c(50, 45)),
+  km_curve        = list(standalone = c(70, 50), plate = c(50, 40)),
+  km_risk         = list(standalone = c(68, 62), plate = c(48, 50)),
+  line_growth     = list(standalone = c(74, 50), plate = c(54, 40)),
+  scatter_roc     = list(standalone = c(64, 60), plate = c(46, 44)),
+  umap_direct     = list(standalone = c(72, 68), plate = c(52, 48)),
+  umap_legend     = list(standalone = c(82, 78), plate = c(58, 56)),
+  gsea_lollipop   = list(standalone = c(78, 50), plate = c(58, 42)),
+  dotplot         = list(standalone = c(110, 56), plate = c(96, 48)),
+  heatmap_square  = list(standalone = c(78, 72), plate = c(58, 52)),
+  heatmap_wide    = list(standalone = c(125, 62), plate = c(110, 52)),
+  forest          = list(standalone = c(100, 72), plate = c(70, 52)),
+  hero_strip      = list(standalone = c(160, 74), plate = c(177, 72)),
+  hero_two_thirds = list(standalone = c(115, 70), plate = c(116, 66)),
+  schematic_strip = list(standalone = c(100, 34), plate = c(86, 26))
+)
+
+#' Recommend (width_mm, height_mm) separating 'standalone' vs tight 'plate' modes
+recommend_panel_size_r <- function(chart_type,
+                                   mode = c("plate", "standalone"),
+                                   journal = c("nature", "cell", "science")) {
+  mode <- match.arg(mode)
+  journal <- match.arg(journal)
+  w_page <- switch(journal, nature = 180, cell = 174, science = 184)
+  sp <- PANEL_WIDTH_SPECS_R[[chart_type]]
+  if (is.null(sp)) sp <- list(standalone = c(66, 54), plate = c(52, 44))
+  wh <- sp[[mode]]
+  if (identical(mode, "plate")) wh[1] <- round(wh[1] * (w_page / 180), 1)
+  c(width_mm = wh[1], height_mm = wh[2])
+}
+
+#' Compute exact mm slot widths summing to 100% usable row width (zero horizontal dead air)
+#' @param items Numeric weights OR chart_type names from PANEL_WIDTH_SPECS_R
+compute_plate_row_widths_r <- function(items,
+                                       journal = c("nature", "cell", "science"),
+                                       col_gap_mm = 2.5,
+                                       margin_x_mm = 1.5) {
+  journal <- match.arg(journal)
+  w_page <- switch(journal, nature = 180, cell = 174, science = 184)
+  k <- length(items)
+  if (k == 0) return(numeric(0))
+  usable_w <- max(20, w_page - 2 * margin_x_mm - col_gap_mm * (k - 1))
+  wts <- vapply(items, function(it) {
+    if (is.character(it)) recommend_panel_size_r(it, mode = "plate", journal = journal)[["width_mm"]]
+    else max(0.05, as.numeric(it))
+  }, numeric(1))
+  round(usable_w * (wts / sum(wts)), 2)
+}
+
 #' Enforce CNS 1-Panel = 1-Unique-Letter Tagging (90.4% across 8,852 CNS panels)
-#' Stamps bold Arial sequential letters ('a','b','c' for Nature; 'A','B','C' for Cell/Science)
-#' onto every independent ggplot panel in a patchwork object (never sharing 1 letter across distinct charts!).
+#' Uses tight flush margins so bold Arial letters never create 4-6 mm empty vertical canyons!
 tag_panels_1to1 <- function(pw_obj, journal = c("nature", "cell", "science"),
                             preset = "cns_compact") {
   if (!requireNamespace("patchwork", quietly = TRUE)) {
@@ -1126,11 +1187,44 @@ tag_panels_1to1 <- function(pw_obj, journal = c("nature", "cell", "science"),
   pw_obj + patchwork::plot_annotation(
     tag_levels = tag_lvl,
     theme = ggplot2::theme(
+      plot.margin = ggplot2::margin(1.2, 1.2, 1.2, 1.2, unit = "mm"),
       plot.tag = ggplot2::element_text(
-        family = "Arial", face = "bold", size = tag_sz, colour = "#000000"
+        family = "Arial", face = "bold", size = tag_sz, colour = "#000000",
+        margin = ggplot2::margin(0, 1.0, 0, 0, unit = "mm")
       )
     )
   )
+}
+
+#' Compose a compact heterogeneous multi-row CNS plate in R (patchwork)
+#' Eliminates double-margin vertical row canyons and enforces content-proportional horizontal widths!
+#' @param row_list List of rows, where each element is a list of ggplot objects in that row.
+#' @param row_heights Numeric vector of relative or mm row heights (e.g. c(68, 46, 48)).
+#' @param row_widths_list Optional list of per-row relative weights / chart types for horizontal fill.
+compose_cns_plate_r <- function(row_list,
+                                row_heights = NULL,
+                                row_widths_list = NULL,
+                                journal = c("nature", "cell", "science"),
+                                preset = "cns_compact",
+                                inner_margin_mm = c(0.7, 1.0, 0.7, 1.0)) {
+  if (!requireNamespace("patchwork", quietly = TRUE)) {
+    stop("Install patchwork to compose multi-row CNS plates.")
+  }
+  journal <- match.arg(journal)
+  tight_mar <- ggplot2::theme(
+    plot.margin = ggplot2::margin(inner_margin_mm[1], inner_margin_mm[2],
+                                  inner_margin_mm[3], inner_margin_mm[4], unit = "mm")
+  )
+  built_rows <- vector("list", length(row_list))
+  for (i in seq_along(row_list)) {
+    plots_i <- lapply(row_list[[i]], function(pl) pl + tight_mar)
+    w_i <- if (!is.null(row_widths_list) && i <= length(row_widths_list) && !is.null(row_widths_list[[i]])) {
+      compute_plate_row_widths_r(row_widths_list[[i]], journal = journal)
+    } else NULL
+    built_rows[[i]] <- patchwork::wrap_plots(plots_i, nrow = 1, widths = w_i)
+  }
+  pw <- patchwork::wrap_plots(built_rows, ncol = 1, heights = row_heights)
+  tag_panels_1to1(pw, journal = journal, preset = preset)
 }
 
 #' Exact 1:1 mm Illustrator Drop-In Placeholder Frame for Real Imaging / Pathology / MRI / mIF
@@ -1155,8 +1249,8 @@ plot_visual_placeholder_r <- function(modality = "H&E / mIF / MRI",
   p
 }
 
-#' Compose a Visual-Hero Main Figure reserving 38-50% plate area for real imaging (H&E/mIF/MRI/gross tumor)
-#' paired with strictly 1-letter-each quantitative ggplot panels via patchwork.
+#' Compose a compact Visual-Hero Main Figure reserving 38-50% plate area for real imaging
+#' paired with strictly 1-letter-each quantitative ggplot panels via tight plate-mode patchwork.
 compose_visual_hero_r <- function(hero_plot, quant_plots,
                                   layout = c("top_band", "left_two_thirds"),
                                   hero_height_frac = 0.42,
@@ -1169,6 +1263,9 @@ compose_visual_hero_r <- function(hero_plot, quant_plots,
   layout <- match.arg(layout)
   journal <- match.arg(journal)
   hf <- max(0.32, min(0.58, hero_height_frac))
+  tight_mar <- ggplot2::theme(plot.margin = ggplot2::margin(0.7, 1.0, 0.7, 1.0, unit = "mm"))
+  hero_plot <- hero_plot + tight_mar
+  quant_plots <- lapply(quant_plots, function(pl) pl + tight_mar)
 
   if (layout == "left_two_thirds" && length(quant_plots) >= 2) {
     right_col <- quant_plots[[1]] / quant_plots[[2]]
