@@ -2666,8 +2666,12 @@ def coalesce_svg_text_runs(svg_path: str, out_path: Optional[str] = None) -> Dic
             else:
                 runs.append([key, ch])
 
-        # Rebuild ONE unified <text> element with ZERO x/y on inner <tspan>s!
+        # Rebuild ONE unified <text> element with ZERO x/y on inner <tspan>s,
+        # preserving any transform/clip-path/id attributes on <text> (e.g. rotated Y-axis labels)!
+        preserved_attrs = {k: v for k, v in text_el.attrib.items() if k in ("transform", "clip-path", "id")}
         text_el.clear()
+        for k, v in preserved_attrs.items():
+            text_el.set(k, v)
         text_el.set("x", f"{base_x:g}")
         text_el.set("y", f"{base_y:g}")
         text_el.set("font-family", "Arial")

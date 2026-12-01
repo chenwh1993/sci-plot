@@ -227,15 +227,19 @@ theme_cns <- function(preset = c("cns_compact", "cell_standard", "arial_8pt"),
   a_pad <- if (is_plate) 1.8 else 2.5
   l_sp  <- if (is_plate) unit(1.0, "mm") else unit(1.5, "mm")
 
-  theme_classic(base_size = cfg$tick, base_family = base_family) %+replace%
+  # IMPORTANT: Use `+` (merge), NEVER `%+replace%` — `%+replace%` wipes `angle = 90`
+  # and alignment fields inherited from `theme_classic()` on `axis.title.y` / `text`!
+  theme_classic(base_size = cfg$tick, base_family = base_family) +
     theme(
       text                  = element_text(family = base_family, colour = "#1A1A1A"),
       plot.title            = element_text(size = cfg$title, face = "plain", hjust = 0.5,
                                            margin = margin(b = t_pad, unit = "pt")),
       axis.title            = element_text(size = cfg$axis, colour = "#1A1A1A"),
-      axis.title.x          = element_text(margin = margin(t = a_pad, unit = "pt")),
-      axis.title.y          = element_text(margin = margin(r = a_pad, unit = "pt")),
+      axis.title.x          = element_text(vjust = 1, margin = margin(t = a_pad, unit = "pt")),
+      axis.title.y          = element_text(angle = 90, vjust = 1, margin = margin(r = a_pad, unit = "pt")),
+      axis.title.y.right    = element_text(angle = -90, vjust = 1, margin = margin(l = a_pad, unit = "pt")),
       axis.text             = element_text(size = cfg$tick, colour = "#1A1A1A"),
+      axis.text.y           = element_text(hjust = 1),
       axis.line             = element_line(linewidth = lwd, colour = "#1A1A1A", lineend = "square"),
       axis.ticks            = element_line(linewidth = lwd, colour = "#1A1A1A"),
       axis.ticks.length     = unit(cfg$tlen, "pt"),
