@@ -30,6 +30,22 @@ Empirically distilled from **1,016 rotated Y-axis labels** and **511 horizontal 
 5. **Avoid Double Units & Redundant Scales**:
    - If Y ticks are `0, 25, 50, 75, 100` → label `Proportion (%)` or `Overall survival (%)` (NO `%` on every tick).
    - If Y ticks are `0.0, 0.25, 0.50, 0.75, 1.00` → label `Proportion`, `Cell fraction`, or `Survival probability` (NO `(%)`!).
+6. **Zero Ad-Hoc Clipped Period-Abbreviations (`Epi.`, `Fib.`, `Str.`, `Vasc.`, `Tum.`, `Val.`)**:
+   - **NEVER** squeeze a narrow panel by chopping biological nouns, cell types, cohorts, or metrics in half with a trailing period (`Epi.`, `Malig.`, `Fib.`, `Myel.`, `Endo.`, `Lymph.`, `Tum.`, `Str.`, `Vasc.`, `Traff.`, `Metab.`, `Infl.`, `Disc.`, `Val.`, `Resp.`, `Unadj.`, `Adj.`, `Excl.`, `Retent.`, `Redund.`, `Inhib.`, `Jacc.`, `Perivasc.`).
+   - **Permitted ONLY**: standard dot-free acronyms (`DC`, `NK`, `Treg`, `CAF`, `EMT`, `IHC`, `MRI`, `OS`, `PFS`, `DFS`, `CR`, `NR`, `HR`, `OR`, `AUC`, `CI`, `IQR`, `CV`, `TCGA`) and standard Latin/statistical conventions (`vs`, `s.d.`, `s.e.m.`, `et al.`, `Fig.`).
+   - **How to fit narrow panels cleanly (Layout, NEVER Word-Chopping)**:
+     1. Use concise **full natural words** (`Vessels` instead of `CD31+ Vasc.`, `Stroma` instead of `α-SMA+ Str.`, `Tumour` instead of `Tum.`, `Epithelial` instead of `Epi.`, `Fibroblast` instead of `Fib.`, `Validation` instead of `Val.`, `Inhibitor` instead of `Inhib.`).
+     2. Wrap 2-word labels onto **2 lines (`\n`)** (`Perivascular\nplasticity`, `External\ncosine`).
+     3. Use **`+45°` smart x-tick rotation** (`smart_rotate_xticklabels` / `smart_x_labels`) or flip to a **horizontal bar/lollipop (`barh`)**.
+     4. Allocate `2–5 mm` more panel/margin width instead of mutilating biological terms.
+
+| Clipped Period-Abbreviation (Avoid ❌) | Clean Publication Label (Use ✅) | Layout Rescue If Tight |
+| :--- | :--- | :--- |
+| `Epi.` / `Malig.` / `Fib.` / `Myel.` / `Endo.` / `Lymph.` | `Epithelial` / `Malignant` / `Fibroblast` / `Myeloid` / `Endothelial` / `Lymphoid` | Slightly wider y-margin or `+45°` x-tilt |
+| `PanCK+ Tum.` / `α-SMA+ Str.` / `CD31+ Vasc.` | `Tumour` / `α-SMA⁺ stroma` (or `Stroma`) / `Vessels` | Drop redundant single-lineage markers (`Vessels`, `Stroma`) |
+| `Disc.` / `Val.` / `Resp.` / `Unadj.` / `Adj.` | `Discovery` / `Validation` / `Responder` / `Unadjusted` / `Adjusted` | 2-line wrap or legend header |
+| `Traff.` / `Metab.` / `Infl.` / `Retent.` / `Redund.` / `Jacc.` | `Trafficking` / `Metabolism` / `Inflammation` / `Retention` / `Redundancy` / `Jaccard` | 2-line facet title (`Module 2:\nTrafficking`) or wider legend |
+| `Inhib.` / `Histol.` / `Perivasc.` / `Excl.` | `Inhibitor` / `Histology` / `Perivascular` / `Excluded` | `+45°` tilt or horizontal layout |
 
 ---
 

@@ -5179,6 +5179,8 @@ def verify_ai_pdf(pdf_path: str) -> Dict:
         }
         for im in imgs
     ]
+    full_txt_v = page.get_text("text")
+    clipped_v = sorted({m.group(0) for m in IN_FIGURE_CLIPPED_ABBR_RE.finditer(full_txt_v)})
     doc.close()
 
     live_arial = n_spans > 0 and any("arial" in f.lower() or "helvet" in f.lower() for f in fonts)
@@ -5197,8 +5199,10 @@ def verify_ai_pdf(pdf_path: str) -> Dict:
         "font_pt_max": max(sizes) if sizes else None,
         "raster_layers_count": len(img_summary),
         "raster_layers": img_summary,
+        "clipped_abbreviations": clipped_v,
         "ai_editable_pass": live_arial,
         "ai_single_line_text_pass": live_arial and frag_td == 0 and frag_tj_kern == 0,
+        "label_hygiene_pass": len(clipped_v) == 0,
     }
 
 
@@ -5227,6 +5231,21 @@ UK_JOURNAL_US_SPELLING_RE = re.compile(
     re.I,
 )
 IN_FIGURE_TYPO_RE = re.compile(r"\b(Nutri|Lymphocye|Macrophge|Fibroblst)\b")
+IN_FIGURE_CLIPPED_ABBR_RE = re.compile(
+    r"\b(?:Epi|Malig|Fib|Myel|Endo|Tum|Str|Vasc|Lymph|Traff|Metab|Infl|Disc|Val|Resp|Unadj|Adj|Retent|Redund|Excl|Invas|Histol|Perivasc|Strat|Pheno|Inf|Lum|Arb|Perm|Jacc|Ens|Inhib|Treat|Veh|Comb|Ctrl|Mac|Neu|Mono|Prolif|Diff|Expr|Clin|Surg|Chemo|Meso|Bas|Norm|Pred|Std|Avg|Tot|Rel)\."
+)
+CLIPPED_ABBR_SUGGEST = {
+    "Epi.": "Epithelial", "Malig.": "Malignant", "Fib.": "Fibroblast", "Myel.": "Myeloid",
+    "Endo.": "Endothelial", "Tum.": "Tumour", "Str.": "Stroma", "Vasc.": "Vessels",
+    "Lymph.": "Lymphoid", "Traff.": "Trafficking", "Metab.": "Metabolism", "Infl.": "Inflammation",
+    "Disc.": "Discovery", "Val.": "Validation", "Resp.": "Responder", "Unadj.": "Unadjusted",
+    "Adj.": "Adjusted", "Retent.": "Retention", "Redund.": "Redundancy", "Excl.": "Excluded",
+    "Histol.": "Histology", "Perivasc.": "Perivascular", "Inhib.": "Inhibitor", "Treat.": "Treatment",
+    "Veh.": "Vehicle", "Jacc.": "Jaccard", "Surg.": "Surgery", "Lum.": "Luminal",
+    "Mac.": "Macrophage", "Arb.": "Arbitrary", "Norm.": "Normalised", "Inf.": "Infiltrated",
+    "Pheno.": "Phenotype", "Strat.": "Stratified", "Ens.": "Ensemble", "Perm.": "Permissive",
+    "Comb.": "Combination", "Ctrl.": "Control",
+}
 
 
 def audit_plate_density(
@@ -5265,6 +5284,7 @@ def audit_plate_density(
         text_leaks = []
         spell_leaks = []
         typo_leaks = []
+        clipped_leaks = []
         has_mri_or_micro = False
         has_scale_text = False
         n_rasters = 0
@@ -5281,6 +5301,7 @@ def audit_plate_density(
             if journal in ("nature", "nat_cell_biol", "nature_sister"):
                 spell_leaks = sorted({m.group(0) for m in UK_JOURNAL_US_SPELLING_RE.finditer(full_txt)})
             typo_leaks = sorted({m.group(0) for m in IN_FIGURE_TYPO_RE.finditer(full_txt)})
+            clipped_leaks = sorted({m.group(0) for m in IN_FIGURE_CLIPPED_ABBR_RE.finditer(full_txt)})
             has_mri_or_micro = bool(re.search(r"\b(MRI|T2W|H&E|mIHC|immunofluorescence|multiplex IF|histology|microscop)\b", full_txt, re.I))
             has_scale_text = bool(re.search(r"\b\d+(?:\.\d+)?\s*(?:µm|μm|um|mm|cm)\b", full_txt))
             n_rasters = len(page.get_image_info(xrefs=False))
@@ -5349,6 +5370,9 @@ def audit_plate_density(
             warnings.append(f"US SPELLING IN UK-JOURNAL FIGURE ({journal}): {spell_leaks[:6]} (use UK spelling e.g. 'Standardised', 'Tumour', 'Signalling')")
         if typo_leaks:
             warnings.append(f"LIKELY IN-FIGURE TYPO: {typo_leaks} (e.g. 'Nutri' -> 'Neutro')")
+        if clipped_leaks:
+            sugg = [f"'{c}'->'{CLIPPED_ABBR_SUGGEST.get(c, 'full word')}'" for c in clipped_leaks[:6]]
+            warnings.append(f"CLIPPED PERIOD-ABBREVIATIONS ({len(clipped_leaks)} unique): {', '.join(sugg)} — use full biological words + wrap/tilt/margin instead of chopping words with dots!")
         if has_mri_or_micro and n_rasters >= 1 and not has_scale_text:
             warnings.append("MISSING DRAWN SCALE BAR LABEL ON MRI/MICROSCOPY PLATE: draw calibrated scale bar on image OR report FOV in legend (NEVER claim a phantom scale bar!)")
 
@@ -5362,6 +5386,7 @@ def audit_plate_density(
             "max_internal_void_mm": max_void_mm,
             "raster_layers": n_rasters,
             "text_leaks": text_leaks,
+            "clipped_abbreviations": clipped_leaks,
             "warnings": warnings,
             "status": "OK" if not warnings else "WARN",
         })
