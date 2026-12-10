@@ -1253,6 +1253,32 @@ plot_visual_placeholder_r <- function(modality = "H&E / mIF / MRI",
   p
 }
 
+#' Reserve an exact 1:1 mm dashed placeholder frame for a BioRender / Illustrator biological
+#' schematic (study design, assay timeline, spatial workflow, or working model) so panel
+#' letters and manuscript citations stay 100% locked without crude code text-box flowcharts.
+plot_schematic_placeholder_r <- function(schematic_title = "Study Design Schematic",
+                                         target_size_mm = NULL,
+                                         brief_items = NULL,
+                                         source_hint = "BioRender / Illustrator drop-in") {
+  lines <- c(sprintf("[%s]", source_hint), schematic_title)
+  if (!is.null(target_size_mm) && length(target_size_mm) == 2) {
+    lines <- c(lines, sprintf("Target print slot: %.1f \u00d7 %.1f mm (8 pt Arial)",
+                              target_size_mm[1], target_size_mm[2]))
+  }
+  if (!is.null(brief_items) && length(brief_items) > 0) {
+    lines <- c(lines, paste(head(as.character(brief_items), 4), collapse = " \u2022 "))
+  }
+  ggplot2::ggplot() +
+    ggplot2::annotate("rect", xmin = 0, xmax = 1, ymin = 0, ymax = 1,
+                      fill = "#F8FAFC", colour = "#64748B", linetype = "dashed",
+                      linewidth = pt_to_lwd(0.65)) +
+    ggplot2::annotate("text", x = 0.5, y = 0.5, label = paste(lines, collapse = "\n"),
+                      family = "Arial", size = pt_to_ggtext(6.0), colour = "#334155",
+                      lineheight = 1.25) +
+    ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1), expand = FALSE) +
+    ggplot2::theme_void()
+}
+
 #' Compose a compact Visual-Hero Main Figure reserving 38-50% plate area for real imaging
 #' paired with strictly 1-letter-each quantitative ggplot panels via tight plate-mode patchwork.
 compose_visual_hero_r <- function(hero_plot, quant_plots,

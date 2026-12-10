@@ -827,6 +827,42 @@ def add_visual_placeholder_frame(
     ax.text(0.5, 0.5, "\n".join(lines), ha="center", va="center", fontsize=6.5, color=fg, transform=ax.transAxes)
 
 
+def add_schematic_placeholder(
+    ax: plt.Axes,
+    schematic_title: str = "Study Design Schematic",
+    target_size_mm: Optional[Tuple[float, float]] = None,
+    brief_items: Optional[Sequence[str]] = None,
+    source_hint: str = "BioRender / Illustrator drop-in",
+) -> None:
+    """
+    Reserve an exact 1:1 mm dashed placeholder frame for a BioRender / Illustrator biological
+    schematic (study design, spatial workflow, in vitro assay timeline, in vivo mouse dosing
+    timeline, computational pipeline, or working model) so panel letters and manuscript text
+    citations stay 100% locked without faking crude code box-and-arrow diagrams.
+    """
+    ax.set_facecolor("#F8FAFC")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    for sp in ax.spines.values():
+        sp.set_visible(True)
+        sp.set_linestyle("--")
+        sp.set_linewidth(0.65)
+        sp.set_edgecolor("#64748B")
+
+    lines = [f"[{source_hint}]", schematic_title]
+    if target_size_mm is not None:
+        lines.append(f"Target print slot: {target_size_mm[0]:.1f} × {target_size_mm[1]:.1f} mm (8 pt Arial)")
+    if brief_items:
+        lines.append(" • ".join(str(x) for x in brief_items[:4]))
+    ax.text(
+        0.5, 0.5, "\n".join(lines),
+        ha="center", va="center", fontsize=6.0, color="#334155",
+        linespacing=1.45, transform=ax.transAxes,
+    )
+
+
 def create_visual_hero_layout(
     journal: str = "nature",
     layout: str = "top_band",

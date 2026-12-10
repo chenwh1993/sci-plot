@@ -48,7 +48,8 @@ Strictly separate standalone subpanels from multi-panel plates to eliminate airy
 | **Hero Real-Image Strip** | `120–177 × 65–88` | **`174–177 × 62–86`** | `2.0–2.8:1` | **35–45% height** | Multi-group H&E/IHC/mIF+ROI or Pre/Post MRI/CT |
 | **2/3-Width Real Visual Hero** | `100–120 × 62–82` | **`114–120 × 56–78`** | `1.5–2.0:1` | w/ `54–60 mm` quant | Representative H&E/mIF/MRI/tumors; never `<80 mm` |
 | **1/2-Width Single-FOV Histology/Blot** | `85–95 × 54–64` | **`85–88 × 48–60`** | `1.3–1.7:1` | **1/2 Row** | 600-dpi raster + crisp vector scale bar/kDa |
-| **Compact Module Schematic** | `89×34`–`120×38` | **`86×26` (`177×22`) / `62×32` / `74×36`** | `2.0–7.5:1` | `12–18%` H strip | Mouse timeline / cell assay / spatial distance rings |
+| **Study Design / AI Pipeline BioRender Schematic** | `165×74`–`177×84` | **`165–177 × 64–84`** | `2.0–2.8:1` (full top band) | Full top row (`28–38%` H) | Auto ink-crop A4 BioRender PDF or reserve `add_schematic_placeholder()` |
+| **Compact Module Schematic (`mouse_timeline` / `cell_assay` / `spatial_workflow`)** | `65×28`–`112×42` | **`76–90×28–44`** / **`62–72×28–34`** / **`76–112×36–42`** | `1.8–3.0:1` | Compact slot (`14–22%` H) | Cite panel letter in text first; reserve `1:1 mm` BioRender placeholder if pending |
 
 ---
 
